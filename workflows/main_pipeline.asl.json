@@ -1,0 +1,23 @@
+{
+  "StartAt": "OptimizeIceberg",
+  "States": {
+    "OptimizeIceberg": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "OPTIMIZE sample_data_db.fact_production_detail REWRITE DATA USING BIN_PACK;",
+        "WorkGroup": "primary"
+      },
+      "Next": "VacuumIceberg"
+    },
+    "VacuumIceberg": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "VACUUM sample_data_db.fact_production_detail;",
+        "WorkGroup": "primary"
+      },
+      "End": true
+    }
+  }
+}

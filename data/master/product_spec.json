@@ -1,0 +1,32 @@
+{
+    "A200": {
+        "name": "HeatResist-200", 
+        "spec_min": 29.1, "spec_max": 30.9, "target_thickness": 30.0, 
+        "base_line_speed": 45.0, "base_pump_speed": 1500.0,
+        "batch_length": 800.0
+    },
+    "B205": {
+        "name": "HeatResist-205", 
+        "spec_min": 48.5, "spec_max": 51.5, "target_thickness": 50.0, 
+        "base_line_speed": 40.0, "base_pump_speed": 2000.0,
+        "batch_length": 500.0
+    },
+    "C100": {
+        "name": "IsoTape-100", 
+        "spec_min": 24.25, "spec_max": 25.75, "target_thickness": 25.0, 
+        "base_line_speed": 60.0, "base_pump_speed": 1200.0,
+        "batch_length": 400.0
+    },
+    "D300": {
+        "name": "DuraFilm-300", 
+        "spec_min": 38.8, "spec_max": 42.2, "target_thickness": 40.0, 
+        "base_line_speed": 50.0, "base_pump_speed": 2200.0,
+        "batch_length": 600.0
+    },
+    "X500": {
+        "name": "X-Shield-500", 
+        "spec_min": 58.2, "spec_max": 61.8, "target_thickness": 60.0, 
+        "base_line_speed": 35.0, "base_pump_speed": 1800.0,
+        "batch_length": 600.0
+    }
+}

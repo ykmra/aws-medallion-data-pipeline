@@ -1,0 +1,75 @@
+{
+  "Comment": "Manufacturing Data Pipeline",
+  "StartAt": "Step1_BronzeToSilver",
+  "States": {
+    "Step1_BronzeToSilver": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "arn:aws:lambda:ap-northeast-1:XXXXXXXXXXXX:function:ProcessBronzeToSilver",
+        "Payload.$": "$"
+      },
+      "ResultPath": "$.LambdaResult",
+      "Next": "Step2_UpsertDimProduct"
+    },
+    "Step2_UpsertDimProduct": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "MERGE INTO sample_data_db.dim_product t USING (SELECT DISTINCT product_id, product_name, master_spec_min, master_spec_max, master_target_thickness, base_line_speed, base_pump_speed, batch_length FROM sample_data_db.silver_production) s ON t.product_id = s.product_id WHEN MATCHED THEN UPDATE SET product_name = s.product_name, spec_thickness_min = s.master_spec_min, spec_thickness_max = s.master_spec_max, target_thickness = s.master_target_thickness, base_line_speed = s.base_line_speed, base_pump_speed = s.base_pump_speed, batch_length = s.batch_length WHEN NOT MATCHED THEN INSERT (product_id, product_name, spec_thickness_min, spec_thickness_max, target_thickness, base_line_speed, base_pump_speed, batch_length) VALUES (s.product_id, s.product_name, s.master_spec_min, s.master_spec_max, s.master_target_thickness, s.base_line_speed, s.base_pump_speed, s.batch_length);",
+        "WorkGroup": "primary"
+      },
+      "ResultPath": "$.Step2Result",
+      "Next": "Step3_UpsertDimLot"
+    },
+    "Step3_UpsertDimLot": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "MERGE INTO sample_data_db.dim_lot t USING (SELECT lot_name, MAX(machine_id) as machine_id, MAX(product_id) as product_id, MIN(timestamp) as start_time, MAX(timestamp) as end_time FROM sample_data_db.silver_production GROUP BY lot_name) s ON t.lot_name = s.lot_name WHEN MATCHED THEN UPDATE SET start_time = LEAST(t.start_time, s.start_time), end_time = GREATEST(t.end_time, s.end_time) WHEN NOT MATCHED THEN INSERT (lot_name, machine_id, product_id, start_time, end_time) VALUES (s.lot_name, s.machine_id, s.product_id, s.start_time, s.end_time);",
+        "WorkGroup": "primary"
+      },
+      "ResultPath": "$.Step3Result",
+      "Next": "Step4_DeleteFactDetail"
+    },
+    "Step4_DeleteFactDetail": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString.$": "States.Format('DELETE FROM sample_data_db.fact_production_detail WHERE ingest_batch_id = \\'{}\\'', $.LambdaResult.Payload.ingest_batch_id)",
+        "WorkGroup": "primary"
+      },
+      "ResultPath": "$.Step4Result",
+      "Next": "Step5_InsertFactDetail"
+    },
+    "Step5_InsertFactDetail": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString.$": "States.Format('INSERT INTO sample_data_db.fact_production_detail SELECT record_id, ingest_batch_id, timestamp, machine_id, product_id, lot_name, md_length, td_position, td_zone, thickness, is_out_of_spec, pump_speed, Defect_Count FROM sample_data_db.silver_production WHERE ingest_batch_id = \\'{}\\'', $.LambdaResult.Payload.ingest_batch_id)",
+        "WorkGroup": "primary"
+      },
+      "ResultPath": "$.Step5Result",
+      "Next": "Step6_DeleteFactHourly"
+    },
+    "Step6_DeleteFactHourly": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "DELETE FROM sample_data_db.fact_production_hourly;",
+        "WorkGroup": "primary"
+      },
+      "ResultPath": "$.Step6Result",
+      "Next": "Step7_InsertFactHourly"
+    },
+    "Step7_InsertFactHourly": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "INSERT INTO sample_data_db.fact_production_hourly SELECT CAST(timestamp AS DATE) as dt, EXTRACT(HOUR FROM timestamp) as hour, date_trunc('hour', timestamp) as hour_timestamp, machine_id, product_id, lot_name, avg(thickness) as avg_thickness, avg(pump_speed) as avg_pump_speed, sum(Defect_Count) as total_defect_count, sum(CAST(is_out_of_spec AS INT)) as out_of_spec_count, count(*) as record_count, CAST((count(*) - sum(CAST(is_out_of_spec AS INT))) AS DOUBLE) / count(*) as yield_rate FROM sample_data_db.fact_production_detail GROUP BY 1, 2, 3, 4, 5, 6;",
+        "WorkGroup": "primary"
+      },
+      "End": true
+    }
+  }
+}
